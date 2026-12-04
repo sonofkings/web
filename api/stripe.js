@@ -1,7 +1,7 @@
 const StripeClient=require('stripe');
 const {createHmac,randomUUID,timingSafeEqual}=require('node:crypto');
 const inventory=require('../assets/js/inventory.js');
-const prices={set:20000,hoodie:12099,pants:9600};
+const prices={set:10000,hoodie:12099,pants:9600};
 const names={set:'Crest Tracksuit',hoodie:'Crest Hoodie',pants:'Crest Pants'};
 const API_VERSION='2026-08-26.dahlia';
 function settings(env){
@@ -54,7 +54,7 @@ async function handler(req,res){
     shipping_options:[{shipping_rate_data:{type:'fixed_amount',fixed_amount:{amount:1000,currency:'usd'},display_name:'Tracked U.S. shipping'}}],
     automatic_tax:{enabled:false},adaptive_pricing:{enabled:false},
     metadata:{site:'sonofkings.com',order_reference:requestId},
-    line_items:body.items.map(x=>({quantity:x.quantity,price_data:{currency:'usd',unit_amount:prices[x.product||'set'],product_data:{name:inventory.colorName(x.color)+' '+names[x.product||'set']+' — '+x.size}}}))
+    line_items:body.items.map(x=>({quantity:x.quantity,price_data:{currency:'usd',unit_amount:prices[x.product||'set'],product_data:{name:inventory.colorName(x.color)+' '+names[x.product||'set']+((x.product||'set')==='set'?' (50% holiday discount)':'')+' — '+x.size}}}))
    },{idempotencyKey:requestId});
    if(!session.client_secret)throw Error('Unexpected session');
    const id='stripe:'+session.id;
