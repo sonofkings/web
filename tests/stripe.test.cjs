@@ -10,19 +10,20 @@ new Function(require('node:fs').readFileSync('assets/js/stripe-checkout.js','utf
  const env={STRIPE_RESTRICTED_KEY:'rk_test_fake',STRIPE_PUBLISHABLE_KEY:'pk_test_fake',STRIPE_WEBHOOK_SECRET:'whsec_fake',STRIPE_ENABLED:'true',STRIPE_SANDBOX_ENABLED:'true',CHECKOUT_TAX_BPS:'0',INVENTORY:binding};
  const calls=[];let current,seq=100000000000,paid=false;const originalFetch=global.fetch;
  global.fetch=async(url,options)=>{const path=new URL(url).pathname;calls.push({path,options});
-  if(options.method==='POST'&&path==='/v1/checkout/sessions'){const p=new URLSearchParams(options.body);current={id:'cs_test_'+(++seq),client_secret:'test_secret',status:'open',payment_status:'unpaid',currency:'usd',livemode:false,amount_total:21000,metadata:{site:'sonofkings.com'}};assert.equal(p.get('ui_mode'),'embedded_page');assert.equal(p.get('shipping_options[0][shipping_rate_data][fixed_amount][amount]'),'1000');assert.equal(p.get('automatic_tax[enabled]'),'false');assert.equal(p.has('payment_method_types[0]'),false);assert.match(p.get('integration_identifier'),/[a-z]{8}$/);return Response.json(current)}
+  if(options.method==='POST'&&path==='/v1/checkout/sessions'){const p=new URLSearchParams(options.body);current={id:'cs_test_'+(++seq),client_secret:'test_secret',status:'open',payment_status:'unpaid',currency:'usd',livemode:false,amount_total:1000+Array.from(p.entries()).filter(([k])=>/^line_items\[\d+\]\[quantity\]$/.test(k)).reduce((n,[k,v])=>n+Number(v)*Number(p.get(k.replace('[quantity]','[price_data][unit_amount]'))),0),metadata:{site:'sonofkings.com'}};assert.equal(p.get('ui_mode'),'embedded_page');assert.equal(p.get('shipping_options[0][shipping_rate_data][fixed_amount][amount]'),'1000');assert.equal(p.get('automatic_tax[enabled]'),'false');assert.equal(p.has('payment_method_types[0]'),false);assert.match(p.get('integration_identifier'),/[a-z]{8}$/);return Response.json(current)}
   if(path.endsWith('/expire'))current={...current,status:'expired'};
   if(paid)current={...current,status:'complete',payment_status:'paid'};
   return Response.json(current);
  };
  async function invoke(body,settingsEnv=env){let status=200,data;const response={setHeader(){},status(n){status=n;return this},json(d){data=d;return this}};await handler({method:body?'POST':'GET',body,env:settingsEnv},response);return {status,data}}
  async function read(name){return (await binding.get(name).fetch(new Request('https://inventory/',{method:'POST',body:JSON.stringify({action:'read'})}))).json()}
- const cart={action:'create',items:[{color:'Black',size:'S',quantity:1,product:'set'}],expectedTotalCents:21000};
+ const cart={action:'create',items:[{color:'Black',size:'S',quantity:1,product:'set'}],expectedTotalCents:11000};
  try{
  assert.equal((await invoke()).data.enabled,true);
  assert.equal(settings({...env,STRIPE_SANDBOX_ENABLED:undefined}).enabled,false);
  assert.equal(settings({...env,CHECKOUT_TAX_BPS:'800'}).enabled,false);
- assert.equal((await invoke({...cart,expectedTotalCents:20000})).status,409);
+ assert.equal((await invoke({...cart,expectedTotalCents:21000})).status,409);
+ const mixed=await invoke({action:'create',items:[{color:'Black',size:'L',quantity:2,product:'set'},{color:'Black',size:'XL',quantity:1,product:'hoodie'},{color:'Black',size:'XXL',quantity:1,product:'pants'}],expectedTotalCents:42699});assert.equal(mixed.status,200);const sent=new URLSearchParams(calls.at(-1).options.body);assert.equal(sent.get('line_items[0][price_data][unit_amount]'),'10000');assert.equal(sent.get('line_items[1][price_data][unit_amount]'),'12099');assert.equal(sent.get('line_items[2][price_data][unit_amount]'),'9600');assert.equal((await invoke({action:'cancel',id:mixed.data.id,clientToken:mixed.data.clientToken})).status,200);
  assert.equal((await invoke({...cart,items:[cart.items[0],cart.items[0]]})).status,400);
  assert.equal((await invoke({...cart,items:[{...cart.items[0],color:'Fake'}]})).status,400);
  const created=await invoke(cart);assert.equal(created.status,200);const firstID=created.data.id;
